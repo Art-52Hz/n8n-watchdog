@@ -1,0 +1,168 @@
+{
+  "name": "Watchdog 3 - Daily report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "0b0a0aec-ce34-516b-a639-2dce2699af2c",
+      "name": "Every day 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "workflow",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "activeWorkflows": true
+        }
+      },
+      "id": "a08951d1-65ee-58a3-aa47-5f47f3cf303a",
+      "name": "Get published workflows",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "execution",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 250,
+        "filters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "={{ $json.id }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "5d9b4a96-9a54-56e7-90e6-f10974d921ca",
+      "name": "Get recent runs",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== CONFIG: edit this block =====\nconst CONFIG = {\n  alertTo: 'you@example.com',\n  fromEmail: 'you@example.com',\n  hours: 24,\n  ignore: [],\n};\n// ===== END CONFIG =====\n\nconst PER_WORKFLOW_LIMIT = 250; // must match the limit in \"Get recent runs\"\nconst from = Date.now() - CONFIG.hours * 3600000;\nconst rows = new Map();\nfor (const { json: w } of $('Get published workflows').all()) {\n  if (!w.id || w.id === $workflow.id || CONFIG.ignore.includes(w.name)) continue;\n  rows.set(w.id, { name: w.name, ok: 0, failed: 0, other: 0, fetched: 0, inWindow: 0 });\n}\nfor (const { json: e } of $input.all()) {\n  const r = rows.get(e.workflowId);\n  if (!r) continue;\n  r.fetched += 1;\n  if (e.mode === 'manual' || Date.parse(e.startedAt || e.createdAt || '') < from) continue;\n  r.inWindow += 1;\n  if (e.status === 'success') r.ok += 1;\n  else if (e.status === 'error' || e.status === 'crashed') r.failed += 1;\n  else r.other += 1; // running, waiting, canceled\n}\n\nconst list = [...rows.values()].sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name));\nconst sum = k => list.reduce((n, r) => n + r[k], 0);\nconst line = r => {\n  const more = r.fetched >= PER_WORKFLOW_LIMIT && r.inWindow === r.fetched ? ' (busy: only the newest 250 runs counted)' : '';\n  return `- ${r.name}: ${r.ok} ok, ${r.failed} failed${r.other ? `, ${r.other} running/waiting/canceled` : ''}${more}`;\n};\nconst ran = list.filter(r => r.ok + r.failed + r.other), idle = list.filter(r => !(r.ok + r.failed + r.other));\nconst failed = sum('failed');\nconst text = [\n  `Last ${CONFIG.hours} hours: ${sum('ok')} ok, ${failed} failed, ${list.length} published workflow(s).`, '',\n  ...(ran.length ? ['RAN', ...ran.map(line), ''] : []),\n  ...(idle.length ? ['NO SAVED RUNS', ...idle.map(r => `- ${r.name}`), ''] : []),\n].join('\\n').trim();\nreturn [{ json: { to: CONFIG.alertTo, fromEmail: CONFIG.fromEmail,\n  subject: `[n8n] Daily report: ${failed ? `${failed} failed run(s)` : 'no failures'}`, text } }];"
+      },
+      "id": "acf912ff-a100-5141-948a-1097c7569af6",
+      "name": "Build report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1a3c3549-ce2b-54e6-8966-3deba391539b",
+      "name": "Send report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1040,
+        0
+      ],
+      "webhookId": "5ab9e0d7-610d-5e18-86ee-5a2c9c5f7858"
+    },
+    {
+      "parameters": {
+        "content": "## Daily report\nOne email with ok and failed runs per workflow. If it does not arrive, n8n itself is down.\n1. Pick your **n8n API** credential in both n8n nodes.\n2. Edit CONFIG in **Build report**.\n3. Pick your SMTP credential, then publish.",
+        "width": 520,
+        "height": 300
+      },
+      "id": "a48dcc80-e5fb-5e91-ae34-f47c865a8155",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "Every day 08:00": {
+      "main": [
+        [
+          {
+            "node": "Get published workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get published workflows": {
+      "main": [
+        [
+          {
+            "node": "Get recent runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get recent runs": {
+      "main": [
+        [
+          {
+            "node": "Build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build report": {
+      "main": [
+        [
+          {
+            "node": "Send report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

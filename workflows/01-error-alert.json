@@ -1,0 +1,94 @@
+{
+  "name": "Watchdog 1 - Error alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c3aebed2-1a24-5a8e-8432-04efb6aafb8f",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== CONFIG: edit this block =====\nconst CONFIG = {\n  alertTo: 'you@example.com',\n  fromEmail: 'you@example.com',\n  // Same workflow + same step + same message inside this window = one email, not fifty.\n  muteMinutes: 30,\n};\n// ===== END CONFIG =====\n\nconst state = $getWorkflowStaticData('global');\nstate.seen = state.seen || {};\nconst now = Date.now();\nconst windowMs = CONFIG.muteMinutes * 60000;\nconst out = [];\n\nfor (const item of $input.all()) {\n  const d = item.json;\n  const wf = (d.workflow && d.workflow.name) || 'Unknown workflow';\n  const wfId = (d.workflow && d.workflow.id) || '';\n  const ex = d.execution || {};\n  // Trigger errors (the workflow could not even start) arrive under \"trigger\" instead of \"execution\".\n  const err = ex.error || (d.trigger && d.trigger.error) || {};\n  const step = ex.lastNodeExecuted || (err.node && err.node.name) || 'trigger / startup';\n  const message = String(err.message || 'No error message').slice(0, 500);\n  // Numbers change between otherwise identical errors (ids, timestamps), so ignore them when matching.\n  const key = [wfId || wf, step, message.replace(/\\d+/g, '#')].join('|');\n\n  const prev = state.seen[key];\n  if (prev && now - prev.sentAt < windowMs) {\n    prev.muted += 1;\n    continue;\n  }\n  const muted = prev ? prev.muted : 0;\n  state.seen[key] = { sentAt: now, muted: 0 };\n\n  const lines = [\n    `Workflow: ${wf}`,\n    `Failed step: ${step}`,\n    `Error: ${message}`,\n    `Run: ${ex.url || 'no execution link (the trigger failed before a run was saved)'}`,\n  ];\n  if (ex.retryOf) lines.push(`This was a retry of execution ${ex.retryOf}.`);\n  if (muted) lines.push('', `${muted} identical failure(s) were muted since the last email.`);\n  out.push({ json: { to: CONFIG.alertTo, fromEmail: CONFIG.fromEmail, subject: `[n8n] ${wf} failed at \"${step}\"`, text: lines.join('\\n') } });\n}\n\n// Forget entries older than a week so the saved state stays small.\nfor (const k of Object.keys(state.seen)) {\n  if (now - state.seen[k].sentAt > 7 * 86400000) delete state.seen[k];\n}\nreturn out;"
+      },
+      "id": "60ba6b15-fe92-53f0-8e60-9d4faf5a37d9",
+      "name": "Build alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "070b409e-3bc1-56dd-8ccf-3155e051506c",
+      "name": "Send alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        0
+      ],
+      "webhookId": "09ec327e-3d80-59e6-a09d-74835739fbf4"
+    },
+    {
+      "parameters": {
+        "content": "## Error alert\n1. Edit CONFIG in **Build alert**.\n2. Pick your SMTP credential in **Send alert**.\n3. Publish this workflow.\n4. In every workflow you care about: Settings > Error workflow > **Watchdog 1 - Error alert**.\n\nIt does not fire for manual test runs. Test it with a real, published run.",
+        "width": 520,
+        "height": 300
+      },
+      "id": "eafae44d-dd3f-5dab-8f5e-0b41b472f00c",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Build alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build alert": {
+      "main": [
+        [
+          {
+            "node": "Send alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
