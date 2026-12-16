@@ -34,6 +34,12 @@ Free. No account, no tracking: three JSON files you import into your own n8n.
 
 Make a small workflow with a Webhook node and a Code node containing `throw new Error('test')`. Set its error workflow, publish it, and open the production webhook URL. The alert should arrive within a minute. Manual test runs do not trigger error workflows.
 
+## Extra: find retiring OpenAI models
+
+OpenAI shuts down `gpt-4o`, `gpt-4.1`, `tts-1` and `whisper-1` in its API between January 6 and February 26, 2027. `extras/openai-model-scanner.json` lists every workflow and node that uses them. It also flags two cases a text search misses: the OpenAI node's Transcribe and Translate actions, which have `whisper-1` built in (n8n 3.6.4), and Generate Audio left on its `tts-1` default.
+
+Import it, pick your n8n API credential, and run it by hand. It only reads. Tested on n8n 3.6.4 on December 16, 2026. Dates and fixes: https://aiprofreelancer.com/posts/n8n-openai-model-shutdown/
+
 ## Limits to know about
 
 - If n8n or the server is down, nothing here can run. The missing morning report is your sign. For instant notice, add a free external uptime check on your n8n URL.

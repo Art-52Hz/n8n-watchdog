@@ -1,0 +1,72 @@
+{
+  "name": "OpenAI retiring model scanner",
+  "nodes": [
+    {
+      "id": "scan-0",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "scan-1",
+      "name": "Get all workflows",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "workflow",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {}
+      }
+    },
+    {
+      "id": "scan-2",
+      "name": "Find retiring models",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const retiring = [\n  'gpt-4o', 'gpt-4.1', 'tts-1', 'whisper-1',\n  'gpt-realtime', 'gpt-audio',\n];\n\nconst out = [];\nfor (const item of $input.all()) {\n  const wf = item.json;\n  // skip this scanner, or it reports its own list\n  if (String(wf.id) === String($workflow.id)) continue;\n\n  for (const node of wf.nodes || []) {\n    const p = node.parameters || {};\n    const text = JSON.stringify(p);\n    const found = retiring.filter(m => text.includes(m));\n    const notes = [];\n\n    // model name comes from an expression, so it is not in the JSON\n    if (/\"model[^\"]*\":\\s*(\\{[^{}]*\"value\":\\s*)?\"=/.test(text)) {\n      notes.push('model set by expression: check a recent run');\n    }\n    // n8n's OpenAI node, audio actions: the model is not in the JSON either\n    if (node.type.endsWith('.openAi') && p.resource === 'audio') {\n      if (['transcribe', 'translate'].includes(p.operation)) {\n        notes.push('whisper-1 is built into this action');\n      } else if (!p.model) {\n        notes.push('no model saved: the node default is tts-1');\n      }\n    }\n    if (found.length || notes.length) {\n      out.push({ json: {\n        workflow: wf.name,\n        active: wf.active,\n        node: node.name,\n        found: found.join(', '),\n        note: notes.join('; '),\n      }});\n    }\n  }\n}\nreturn out.length ? out : [{ json: { result: 'no matches' } }];\n"
+      }
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Get all workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all workflows": {
+      "main": [
+        [
+          {
+            "node": "Find retiring models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
