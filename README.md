@@ -54,6 +54,10 @@ Free to use on your own and your clients' n8n instances, and free to change. Ple
 
 Open an issue with your n8n version and the error text. Remove API keys and client data first.
 
+## More free workflows
+
+[n8n Safe Runs](https://github.com/Art-52Hz/n8n-safe-runs): a warning before API keys expire, no duplicate records when a run is retried, and a check for broken AI JSON.
+
 ## Also from us
 
 We make [AI Pro Freelancer](https://aiprofreelancer.com/), and sell one n8n product: the [Freelancer Client Pack](https://aiprofreelancer.com/store/), with client intake, HTML quotes and invoice reminders.
