@@ -1,0 +1,263 @@
+{
+  "name": "Get an email when an n8n workflow stops running (heartbeat check)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "alertTo",
+              "value": "you@example.com",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "fromEmail",
+              "value": "n8n@example.com",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "maxSilentHours",
+              "value": "{\"My daily workflow\": 26, \"My hourly sync\": 2}",
+              "type": "object"
+            },
+            {
+              "id": "a4",
+              "name": "defaultHours",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "a5",
+              "name": "ignore",
+              "value": "[]",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "workflow",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "activeWorkflows": true
+        }
+      },
+      "name": "Get published workflows",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "execution",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 20,
+        "filters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "={{ $json.id }}"
+          }
+        },
+        "options": {}
+      },
+      "name": "Get recent runs",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Values come from the \"Settings\" node, so nothing needs editing here.\nconst S = $('Settings').first().json;\nconst CONFIG = {\n  alertTo: S.alertTo,\n  fromEmail: S.fromEmail,\n  maxSilentHours: S.maxSilentHours || {},\n  defaultHours: Number(S.defaultHours) > 0 ? Number(S.defaultHours) : null,\n  ignore: Array.isArray(S.ignore) ? S.ignore : [],\n};\n\nconst state = $getWorkflowStaticData('global');\nstate.silent = state.silent || {};\nconst now = Date.now();\nconst workflows = $('Get published workflows').all().map(i => i.json).filter(w => w.id);\nconst lastRun = {};\nfor (const { json: e } of $input.all()) {\n  if (!e.workflowId || e.mode === 'manual') continue; // a test click is not a sign of life\n  const t = Date.parse(e.startedAt || e.createdAt || '');\n  if (t && t > (lastRun[e.workflowId] || 0)) lastRun[e.workflowId] = t;\n}\n\nconst hours = ms => Math.round(ms / 360000) / 10;\nconst silent = [], back = [], missing = [];\nconst watched = new Set();\n\nfor (const w of workflows) {\n  if (w.id === $workflow.id || CONFIG.ignore.includes(w.name)) continue;\n  const limit = CONFIG.maxSilentHours[w.name] ?? CONFIG.defaultHours;\n  if (limit == null) continue;\n  watched.add(w.id);\n  // Never ran: count from the last edit, so a workflow you just published is not reported at once.\n  const since = lastRun[w.id] || Date.parse(w.updatedAt);\n  const quiet = now - since;\n  if (quiet > limit * 3600000) {\n    if (!state.silent[w.id]) {\n      state.silent[w.id] = { since, name: w.name };\n      silent.push(`- ${w.name}: ${lastRun[w.id] ? `last run ${hours(quiet)} h ago` : `no saved run, published or edited ${hours(quiet)} h ago`} (limit ${limit} h)`);\n    }\n  } else if (state.silent[w.id]) {\n    delete state.silent[w.id];\n    back.push(`- ${w.name}: running again`);\n  }\n}\n\n// A watched name that is not published any more is the failure nobody notices.\nconst names = new Set(workflows.map(w => w.name));\nstate.missing = state.missing || {};\nfor (const name of Object.keys(CONFIG.maxSilentHours)) {\n  if (!names.has(name)) {\n    if (!state.missing[name]) { state.missing[name] = true; missing.push(`- ${name}: not published (switched off, renamed or deleted)`); }\n  } else if (state.missing[name]) {\n    delete state.missing[name];\n    back.push(`- ${name}: published again`);\n  }\n}\nfor (const id of Object.keys(state.silent)) if (!watched.has(id)) delete state.silent[id];\n\nconst parts = [];\nif (missing.length) parts.push('NOT PUBLISHED', ...missing, '');\nif (silent.length) parts.push('SILENT TOO LONG', ...silent, '');\nif (back.length) parts.push('RECOVERED', ...back, '');\nif (!parts.length) return [];\nconst bad = missing.length + silent.length;\nreturn [{ json: {\n  to: CONFIG.alertTo, fromEmail: CONFIG.fromEmail,\n  subject: bad ? `[n8n] ${bad} workflow(s) stopped running` : `[n8n] ${back.length} workflow(s) recovered`,\n  text: parts.join('\\n').trim() + '\\n\\nEach problem is reported once, then again when it recovers.',\n} }];"
+      },
+      "name": "Find silent workflows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Send alert email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Get an email when a workflow stops running\nAn error workflow only fires when something fails. It stays silent when a workflow never starts: a webhook nobody calls any more, a schedule that was switched off, an expired trigger credential, or a workflow that was renamed or unpublished. This template checks every hour that the workflows you list really ran.\n\n### How it works\n1. Every hour it reads your published workflows and their last 20 runs through the n8n API.\n2. A listed workflow with no run inside its limit is reported. Manual test runs are not counted.\n3. A listed name that is no longer published is reported too.\n4. Each problem is emailed once, then once more when it recovers.\n\n### Setup\n1. Settings > n8n API: create an API key. Add an **n8n API** credential (base URL ends in `/api/v1`) and pick it in both n8n nodes.\n2. Open **Settings** and enter your email addresses and the workflows to watch.\n3. Pick an SMTP credential in **Send alert email**, then publish.\n\n### Requirements\nn8n with the public API enabled, an SMTP account. Tested on self-hosted n8n 2.50.11.",
+        "width": 480,
+        "height": 700
+      },
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Your settings\n**maxSilentHours**: exact workflow name and the most hours it may go without a run. For a daily workflow use 26, so a slow day is not reported.\n**defaultHours**: limit for every other published workflow. 0 = watch only the list.\n**ignore**: names to skip, for example `[\"Old test\"]`.",
+        "width": 260,
+        "height": 240,
+        "color": 5
+      },
+      "name": "Note settings",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Read workflows and runs\nUses the n8n API. Runs only appear if n8n saves executions; if you turned off saving successful runs, a healthy workflow looks silent.",
+        "width": 460,
+        "height": 240,
+        "color": 5
+      },
+      "name": "Note data",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Decide and alert\nThe state is stored in the workflow's static data, so the same problem is not emailed every hour. Static data is only saved in published (active) runs, not in manual tests.",
+        "width": 420,
+        "height": 240,
+        "color": 5
+      },
+      "name": "Note alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        840,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get published workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get published workflows": {
+      "main": [
+        [
+          {
+            "node": "Get recent runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get recent runs": {
+      "main": [
+        [
+          {
+            "node": "Find silent workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find silent workflows": {
+      "main": [
+        [
+          {
+            "node": "Send alert email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
