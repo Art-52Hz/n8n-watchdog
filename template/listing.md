@@ -7,12 +7,12 @@ This template checks every hour that the workflows you care about really ran.
 ## How it works
 - Every hour it reads your published workflows and their last 20 executions through the n8n API.
 - Each workflow you list gets a limit in hours. If it has no run inside that limit, you get an email. Manual test runs are not counted as a sign of life.
-- A listed workflow that is no longer published is reported too.
+- A listed workflow that is no longer published is reported too, with its last known name.
 - Each problem is emailed once, and once more when it recovers, so you are not spammed every hour.
 
 ## Setup (about 5 minutes)
 1. In n8n go to Settings > n8n API and create an API key. Add an **n8n API** credential (the base URL ends in `/api/v1`) and select it in both n8n nodes.
-2. Open the **Settings** node: enter the email to alert, the sender address, and the workflows to watch with their limit in hours, for example `{"Invoice reminders": 26}`.
+2. Open the **Settings** node: enter the email to alert, the sender address, and the workflows to watch with their limit in hours, for example `{"aB3dE5fG7hJ9kL1m": 26}`. Use the workflow ID (the end of its URL, `.../workflow/<ID>`), so a rename does not break the check.
 3. Select an SMTP credential in **Send alert email** and publish the workflow.
 
 ## Requirements

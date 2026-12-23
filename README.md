@@ -25,7 +25,7 @@ Free. No account, no tracking: three JSON files you import into your own n8n.
 
 1. **Credentials.** Create an SMTP credential. Then go to Settings > n8n API, create an API key, and add an **n8n API** credential. The base URL ends in `/api/v1`. If n8n calls itself on the same machine, use `http://127.0.0.1:5678/api/v1`: `localhost` can resolve to IPv6 and be refused.
 2. **Import** the three JSON files from `workflows/` (Workflows > Import from File).
-3. **Edit CONFIG** at the top of the Code node in each workflow: your email addresses, and in the heartbeat the workflows to watch with their limit in hours. Use the exact workflow name. For a daily job, 26 hours leaves room for a slow day.
+3. **Edit CONFIG** at the top of the Code node in each workflow: your email addresses, and in the heartbeat the workflows to watch with their limit in hours. List each workflow by its ID, the last part of its URL (`.../workflow/<ID>`), so renaming it later does not break the check. An exact name also works, but after a rename you get one email saying the name is gone and the workflow is no longer watched. For a daily job, 26 hours leaves room for a slow day.
 4. **Select your credentials** in the email nodes and the n8n nodes.
 5. **Publish** all three.
 6. **Connect the error alert.** In every workflow you care about, including Watchdog 2 and 3: Settings > Error workflow > Watchdog 1 - Error alert.
