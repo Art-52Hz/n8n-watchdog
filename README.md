@@ -27,7 +27,7 @@ Free. No account, no tracking: three JSON files you import into your own n8n.
 2. **Import** the three JSON files from `workflows/` (Workflows > Import from File).
 3. **Edit CONFIG** at the top of the Code node in each workflow: your email addresses, and in the heartbeat the workflows to watch with their limit in hours. List each workflow by its ID, the last part of its URL (`.../workflow/<ID>`), so renaming it later does not break the check. An exact name also works, but after a rename you get one email saying the name is gone and the workflow is no longer watched. For a daily job, 26 hours leaves room for a slow day.
 4. **Select your credentials** in the email nodes and the n8n nodes.
-5. **Publish** all three.
+5. **Publish** all three. Do not skip Watchdog 1: on n8n 2.x an unpublished error workflow never runs, even when other workflows point to it, so no alert ever arrives. Confirmed on n8n 2.50.11 on December 24, 2026; the [Error Trigger docs](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.errortrigger/) say the same.
 6. **Connect the error alert.** In every workflow you care about, including Watchdog 2 and 3: Settings > Error workflow > Watchdog 1 - Error alert.
 
 ## Check that it works
