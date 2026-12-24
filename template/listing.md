@@ -23,4 +23,4 @@ This template checks every hour that the workflows you care about really ran.
 - It reads saved executions. If you turned off saving successful executions, a healthy workflow will look silent.
 - The "already reported" memory uses workflow static data, which n8n only saves in published runs, not manual tests.
 
-Tested on self-hosted n8n 2.50.11 (December 2026): silent workflow reported, unpublished workflow reported, no repeat email while still silent, recovery reported.
+Tested on self-hosted n8n 2.50.11 on December 24, 2026, importing this exact file: silent workflow reported, unpublished workflow reported with its last name, no repeat email on the next two runs, recovery reported.
